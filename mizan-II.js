@@ -17,6 +17,7 @@ const btnAjouter = document.getElementById("button-ajouter");
 const formMessage = document.getElementById("form-message");
 
 let allArticles = [];
+let articleEnModification = null;
 
 async function tester() {
     try {
@@ -35,6 +36,7 @@ function afficherArticles(articles){
     articles.forEach(article => {
         const articleDiv = document.createElement("div");
         articleDiv.classList.add("container");
+        articleDiv.dataset.id = article.id;
 
         const titre = document.createElement("h3");
         titre.textContent = article.title;
@@ -65,6 +67,15 @@ function afficherArticles(articles){
 async function afficherDetails(id){
     try{
         const article = await request(`/articles/${id}`);
+
+        articleEnModification = article.id;
+
+        titreInput.value = article.title;
+        descriptionInput.value = article.description;
+        prixInput.value = article.prix;
+
+        btnAjouter.textContent = "Modifier l'article :";
+        formMessage.classList.add("hidden");
     }
     catch(error){
         console.log(error);
@@ -103,9 +114,10 @@ function appliquerFiltres(){
 }
 
 listeArticles.addEventListener("click", event => {
-    const titre = event.target.closest(".titles");
-    if(titre){
-        afficherDetails(titre.dataset.id);
+    const articleDiv = event.target.closest(".container");
+
+    if(articleDiv){
+        afficherDetails(articleDiv.dataset.id);
     }
 });
 
@@ -152,23 +164,44 @@ formArticle.addEventListener("submit", async (event) => {
     if (title.length < 3 || title.length > 80 || description.length < 10 || prix <= 0 || !Number.isFinite(prix)){
         return;
     }
+    const articleActuel = allArticles.find(article => article.id === articleEnModification);
     const newArticle = {
         title: title,
         description: description,
         prix: prix,
-        statut: "Disponible",
-        date: new Date().toISOString().split("T")[0]
+        statut: articleEnModification ? articleActuel.statut : "Disponible",
+        date: articleEnModification ? articleActuel.date : new Date().toISOString().split("T")[0]
     };
     btnAjouter.disabled = true;
     btnAjouter.textContent = "Ajout en cours...";
     try {
-    const data = await request("/articles", {
-        method: "POST",
-        body: JSON.stringify(newArticle)
-    });
-    allArticles.unshift(data);
+    let data;
+
+    if(articleEnModification){
+        data = await request(`/articles/${articleEnModification}`, {
+            method: "PUT",
+            body: JSON.stringify(newArticle)
+        });
+    }
+    else{
+        data = await request("/articles", {
+            method: "POST",
+            body: JSON.stringify(newArticle)
+        });
+    }
+
+    if(articleEnModification){
+        const index = allArticles.findIndex(article => article.id === articleEnModification)
+        allArticles[index] = data;
+    }
+    else{
+        allArticles.unshift(data);
+    }
+
     afficherArticles(allArticles);
-    formMessage.textContent = "Article ajouté avec succès !";
+    formMessage.textContent = articleEnModification ? "Article modifié avec succès !" : "Article ajouté avec succès !";
+    articleEnModification = null;
+    formArticle.reset();
     formMessage.classList.remove("hidden");
     } catch (error) {
         console.log(error);
